@@ -2,8 +2,6 @@
 
 > **本项目的来历**：ADVCapmod 是在 [CapLab](https://github.com/shlxz/CapLab)（原作者 shlxz）的基础上做的二次开发，底层框架来自 CapLab，在此明确致谢。但现有功能并非原样照搬：**Sub-GHz 部分原实现存在多处错误，经逐项修正与完善后才达到可用状态；NFC 读卡识别也做了强化**。此外还新增了 MIFARE 密钥提取、NDEF 写卡、CPU 卡读取，并对 NDEF 写卡做了一整套可靠性修复。
 
-[中文详细开发文档](firmware/README.md) ｜ [固件下载](dist/) ｜ [发布说明](release/README.md)
-
 适用于 **M5Stack Cardputer ADV** + **Cap CC1101 & NFC (U219)** 扩展帽的自定义固件：Sub-GHz 遥控采集/重放 + NFC 读写/克隆/模拟，中英双语界面。
 
 ## 功能
@@ -43,7 +41,7 @@
 
 ## 安装
 
-| 方式 | 文件（`dist/`） | 步骤 |
+| 方式 | 文件（`release/`，本地编译产物） | 步骤 |
 |---|---|---|
 | M5Launcher / SD 卡 | `ADVCapmod-1.0.0-app.bin` | 拷到 FAT32 SD 卡 → M5Launcher → `SD` → 选择 → `Install` |
 | esptool（只写 app 槽） | 同上 | `esptool.py --chip esp32s3 -p COM7 write_flash <caplab槽地址> <app.bin>` |
@@ -67,9 +65,8 @@ Arduino 框架 + M5GFX/M5Unified，不用 RadioLib（包模式驱动拿不到原
 ## 目录结构
 
 ```
-firmware/  固件源码（PlatformIO），另有中文开发笔记 firmware/README.md
-dist/      当前固件：app（Launcher 用）+ full（整片烧录用）+ SHA256SUMS
-release/   1.5.1 历史发布包与上架素材（WebBurner / M5Burner）
+firmware/  固件源码（PlatformIO 工程 + 全部源文件）
+release/   编译产物输出目录（pio run 后自动生成 app/full bin，不进源码库）
 ```
 
 ## 许可与免责

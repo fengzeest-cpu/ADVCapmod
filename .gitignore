@@ -13,4 +13,5 @@ shot/
 *.log
 *.tmp
 dist/
+release/*.bin
 __pycache__/
