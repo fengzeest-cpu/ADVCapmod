@@ -1354,8 +1354,9 @@ static char     ndMismatch[26];     // 非 NTAG 时记录贴的是什么型号�
 static char     ndBuf1[56];         // 编辑框：要写入的内容
 // 内容类型（0=自动 1=网址 2=文本 3=WiFi 4=电话 5=邮件 6=短信 7=名片）与
 // 底部按钮焦点（0=类型 1=写入 2=清空，TAB 切换，ENTER 执行）
-static const char* const ND_TYPE[8] = {
-    "自动", "网址", "文本", "WiFi", "电话", "邮件", "短信", "名片"};
+static const i18n::Str ND_TYPE[8] = {
+    i18n::S_ND_T_AUTO, i18n::S_ND_T_URL, i18n::S_ND_T_TEXT, i18n::S_ND_T_WIFI,
+    i18n::S_ND_T_TEL, i18n::S_ND_T_MAIL, i18n::S_ND_T_SMS, i18n::S_ND_T_VCARD};
 static uint8_t ndType   = 0;
 static uint8_t ndBtnSel = 1;
 
@@ -1381,21 +1382,21 @@ static void ndReadCard() {
     char tn[26] = {0}, uid[26] = {0}, content[136] = {0};
     uint16_t cap = 0;
     bool locked = false;
-    ui::toast("读卡中...", cfg::ACCENT);
+    ui::toast(T(S_ND_READING), cfg::ACCENT);
     render(millis());
     const bool ok = nfc::ndefReadCard(tn, sizeof(tn), uid, sizeof(uid), &cap,
                                       content, sizeof(content), &locked);
     render(millis());
     if (tn[0] == 0) {
         ndMismatch[0] = 0;
-        ui::toast("没检测到卡，贴上再按 ENTER", cfg::WARN);
+        ui::toast(T(S_ND_NO_CARD), cfg::WARN);
         return;
     }
     if (!ok) {
         // 卡在场但不是 NTAG 家族：屏上+弹窗双重提醒
         snprintf(ndMismatch, sizeof(ndMismatch), "%s", tn);
         char msg[64];
-        snprintf(msg, sizeof(msg), "卡片不对应:贴的是%s 需NTAG", tn);
+        snprintf(msg, sizeof(msg), T(S_ND_WRONG_KIND), tn);
         ui::toast(msg, cfg::DANGER);
         M5.Speaker.tone(600, 80);
         return;
@@ -1411,10 +1412,10 @@ static void ndReadCard() {
     snprintf(ndBuf1, sizeof(ndBuf1), "%s", content);
     ndBtnSel = 1;
     if (locked) {
-        ui::toast("卡已加锁，可能写不进去", cfg::WARN);
+        ui::toast(T(S_ND_CARD_LOCKED), cfg::WARN);
         M5.Speaker.tone(600, 80);
     } else {
-        ui::toast("读卡完成", cfg::OK);
+        ui::toast(T(S_ND_READ_OK), cfg::OK);
         M5.Speaker.tone(2200, 25);
     }
 }
@@ -1431,21 +1432,21 @@ static void ndEnter() {
     if (ndBtnSel == 0) {
         // 类型循环切换；双字段类型弹一次格式说明（内容里用英文逗号分隔）
         ndType = (ndType + 1) % 8;
-        if (ndType == 3) ui::toast("WiFi格式: SSID,密码(空=开放网络)", cfg::ACCENT);
-        else if (ndType == 5) ui::toast("邮件格式: 地址,主题", cfg::ACCENT);
-        else if (ndType == 6) ui::toast("短信格式: 号码,正文", cfg::ACCENT);
-        else if (ndType == 7) ui::toast("名片格式: 姓名,电话", cfg::ACCENT);
+        if (ndType == 3) ui::toast(T(S_ND_FMT_WIFI), cfg::ACCENT);
+        else if (ndType == 5) ui::toast(T(S_ND_FMT_MAIL), cfg::ACCENT);
+        else if (ndType == 6) ui::toast(T(S_ND_FMT_SMS), cfg::ACCENT);
+        else if (ndType == 7) ui::toast(T(S_ND_FMT_VCARD), cfg::ACCENT);
         return;
     }
 
     bool ok;
     if (ndBtnSel == 2) {                          // 清空
-        ui::toast("请贴卡，清空中...", cfg::ACCENT);
+        ui::toast(T(S_ND_ERASING), cfg::ACCENT);
         render(millis());
         ok = nfc::ndefErase();
     } else {                                      // 写入：按类型分字段
         if (ndBuf1[0] == 0) {
-            ui::toast("编辑框是空的，先输入内容", cfg::WARN);
+            ui::toast(T(S_ND_BUF_EMPTY), cfg::WARN);
             return;
         }
         // 双字段类型用英文逗号分隔（WiFi=SSID,密码 邮件=地址,主题
@@ -1460,10 +1461,10 @@ static void ndEnter() {
             snprintf(a, sizeof(a), "%s", ndBuf1);
         }
         if ((ndType == 3 || ndType == 5 || ndType == 6 || ndType == 7) && a[0] == 0) {
-            ui::toast("逗号前要有第一项(SSID/地址/号码/姓名)", cfg::WARN);
+            ui::toast(T(S_ND_NEED_FIRST), cfg::WARN);
             return;
         }
-        ui::toast("请贴卡，写入中...", cfg::ACCENT);
+        ui::toast(T(S_ND_WRITING), cfg::ACCENT);
         render(millis());
         ok = nfc::ndefWriteKind(ndType, a, b);
     }
@@ -1476,7 +1477,7 @@ static void ndEnter() {
         nfc::ndefReadCard(tn, sizeof(tn), uid, sizeof(uid), &cap, content, sizeof(content), &locked);
         snprintf(ndOld, sizeof(ndOld), "%s", content);
         snprintf(ndBuf1, sizeof(ndBuf1), "%s", content);
-        ui::toast(ndBtnSel == 2 ? "已清空 NDEF" : "写入完成", cfg::OK);
+        ui::toast(ndBtnSel == 2 ? T(S_ND_ERASED) : T(S_ND_DONE), cfg::OK);
         M5.Speaker.tone(2800, 40);
     } else {
         ui::toast(nfc::lastError(), cfg::DANGER);
@@ -1562,16 +1563,16 @@ static void drawNdefW() {
 
     // ── 第一步：读卡 ──
     if (ndStage == 0) {
-        ui::cn(6, 22, cfg::TEXT, "第一步：读卡");
-        ui::cn(6, 40, cfg::DIM, "把 NTAG 卡贴到设备背面");
+        ui::cn(6, 22, cfg::TEXT, T(S_ND_STEP1));
+        ui::cn(6, 40, cfg::DIM, T(S_ND_STEP1_TIP));
         if (ndMismatch[0]) {
-            ui::cn(6, 60, cfg::DANGER, "刚才贴的不是 NTAG：");
+            ui::cn(6, 60, cfg::DANGER, T(S_ND_NOTNTAG));
             ui::cn(6, 74, cfg::DANGER, ndMismatch);
-            ui::cn(6, 92, cfg::DIM, "换 NTAG 卡后再按 ENTER");
+            ui::cn(6, 92, cfg::DIM, T(S_ND_RETRY));
         } else {
-            ui::cn(6, 60, cfg::ACCENT, "按 ENTER 读卡");
+            ui::cn(6, 60, cfg::ACCENT, T(S_ND_PRESS_RD));
         }
-        ui::hint("ENTER 读卡");
+        ui::hint(T(S_ND_HINT_RD));
         return;
     }
 
@@ -1584,14 +1585,14 @@ static void drawNdefW() {
     ui::cnf(232, 16, cfg::DIM, "%uB", (unsigned)ndCardCap);
 
     // 卡片现有内容
-    ui::cn(6, 30, cfg::DIM, "卡片内容:");
+    ui::cn(6, 30, cfg::DIM, T(S_ND_CONTENT));
     char clipped[64];
-    snprintf(clipped, sizeof(clipped), "%s", ndOld[0] ? ndOld : "（空白，无内容）");
+    snprintf(clipped, sizeof(clipped), "%s", ndOld[0] ? ndOld : T(S_ND_EMPTY));
     if (strlen(clipped) > 38) { clipped[36] = 0; strcat(clipped, ".."); }
     ui::text(64, 30, ndOld[0] ? cfg::TEXT : cfg::MUTED, clipped);
 
     // 锁定警示
-    if (ndLocked) ui::cn(6, 44, cfg::DANGER, "⚠ 锁定位置位，可能写不进去");
+    if (ndLocked) ui::cn(6, 44, cfg::DANGER, T(S_ND_LOCKED));
 
     // 编辑框
     ui::panel(4, 58, 232, 22, cfg::SURFACE, cfg::LINE, 3);
@@ -1603,15 +1604,15 @@ static void drawNdefW() {
     ui::panel(4, 86, 76, 17, ndBtnSel == 0 ? cfg::SURFACE2 : cfg::SURFACE,
               ndBtnSel == 0 ? cfg::ACCENT : cfg::LINE, 3);
     char tl[20];
-    snprintf(tl, sizeof(tl), "类型:%s", ND_TYPE[ndType]);
+    snprintf(tl, sizeof(tl), T(S_ND_TYPE), TV(ND_TYPE[ndType]));
     ui::cn(10, 89, ndBtnSel == 0 ? cfg::TEXT : cfg::MUTED, tl);
     ui::panel(86, 86, 72, 17, ndBtnSel == 1 ? cfg::ACCENT : cfg::SURFACE,
               ndBtnSel == 1 ? cfg::ACCENT : cfg::LINE, 3);
-    ui::cn(86 + 18, 89, ndBtnSel == 1 ? cfg::INK : cfg::MUTED, "写入");
+    ui::cn(86 + 18, 89, ndBtnSel == 1 ? cfg::INK : cfg::MUTED, T(S_ND_WRITE));
     ui::panel(164, 86, 72, 17, ndBtnSel == 2 ? cfg::DANGER : cfg::SURFACE,
               ndBtnSel == 2 ? cfg::DANGER : cfg::LINE, 3);
-    ui::cn(164 + 18, 89, ndBtnSel == 2 ? cfg::INK : cfg::MUTED, "清空");
-    ui::hint("ENTER 执行  TAB 换钮  DEL 退格");
+    ui::cn(164 + 18, 89, ndBtnSel == 2 ? cfg::INK : cfg::MUTED, T(S_ND_ERASE));
+    ui::hint(T(S_ND_HINT_MAIN));
 }
 
 static void render(uint32_t now) {

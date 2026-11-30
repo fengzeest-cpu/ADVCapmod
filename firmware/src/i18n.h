@@ -174,7 +174,43 @@
     X(S_LANG_TOAST, "界面已切换为中文", "Language: English") \
     X(S_BOOT_POWER, "正在启动射频...", "powering cap...") \
     X(S_BOOT_READY, "就绪", "ready") \
-    X(S_BOOT_NFC_OFF, "就绪（NFC 离线）", "ready (nfc offline)")
+    X(S_BOOT_NFC_OFF, "就绪（NFC 离线）", "ready (nfc offline)") \
+    X(S_ND_STEP1, "第一步：读卡", "Step 1: Read card") \
+    X(S_ND_STEP1_TIP, "把 NTAG 卡贴到设备背面", "Place NTAG on device back") \
+    X(S_ND_NOTNTAG, "刚才贴的不是 NTAG：", "Last card was not NTAG:") \
+    X(S_ND_RETRY, "换 NTAG 卡后再按 ENTER", "Swap to NTAG, press ENTER") \
+    X(S_ND_PRESS_RD, "按 ENTER 读卡", "Press ENTER to read") \
+    X(S_ND_HINT_RD, "ENTER 读卡", "ENTER Read") \
+    X(S_ND_CONTENT, "卡片内容:", "Content:") \
+    X(S_ND_EMPTY, "（空白，无内容）", "(blank, no content)") \
+    X(S_ND_LOCKED, "⚠ 锁定位置位，可能写不进去", "Lock bits set, write may fail") \
+    X(S_ND_TYPE, "类型:%s", "Type: %s") \
+    X(S_ND_WRITE, "写入", "Write") \
+    X(S_ND_ERASE, "清空", "Erase") \
+    X(S_ND_HINT_MAIN, "ENTER 执行  TAB 换钮  DEL 退格", "ENTER Run  TAB Btn  DEL Bksp") \
+    X(S_ND_READING, "读卡中...", "Reading...") \
+    X(S_ND_NO_CARD, "没检测到卡，贴上再按 ENTER", "No card - place it, press ENTER") \
+    X(S_ND_WRONG_KIND, "卡片不对应:贴的是%s 需NTAG", "Wrong card: got %s, need NTAG") \
+    X(S_ND_CARD_LOCKED, "卡已加锁，可能写不进去", "Card locked, write may fail") \
+    X(S_ND_READ_OK, "读卡完成", "Read done") \
+    X(S_ND_FMT_WIFI, "WiFi格式: SSID,密码(空=开放网络)", "WiFi: SSID,password (empty=open)") \
+    X(S_ND_FMT_MAIL, "邮件格式: 地址,主题", "Mail: address,subject") \
+    X(S_ND_FMT_SMS, "短信格式: 号码,正文", "SMS: number,text") \
+    X(S_ND_FMT_VCARD, "名片格式: 姓名,电话", "vCard: name,phone") \
+    X(S_ND_ERASING, "请贴卡，清空中...", "Place card, erasing...") \
+    X(S_ND_BUF_EMPTY, "编辑框是空的，先输入内容", "Input empty, type content") \
+    X(S_ND_NEED_FIRST, "逗号前要有第一项(SSID/地址/号码/姓名)", "Need first item before comma") \
+    X(S_ND_WRITING, "请贴卡，写入中...", "Place card, writing...") \
+    X(S_ND_ERASED, "已清空 NDEF", "NDEF erased") \
+    X(S_ND_DONE, "写入完成", "Write done") \
+    X(S_ND_T_AUTO, "自动", "Auto") \
+    X(S_ND_T_URL, "网址", "URL") \
+    X(S_ND_T_TEXT, "文本", "Text") \
+    X(S_ND_T_WIFI, "WiFi", "WiFi") \
+    X(S_ND_T_TEL, "电话", "Phone") \
+    X(S_ND_T_MAIL, "邮件", "Mail") \
+    X(S_ND_T_SMS, "短信", "SMS") \
+    X(S_ND_T_VCARD, "名片", "vCard")
 
 namespace i18n {
 enum Str : uint16_t {
