@@ -61,9 +61,9 @@
 #define CC_FSCAL2    0x24
 #define CC_FSCAL1    0x25
 #define CC_FSCAL0    0x26
-#define CC_TEST2     0x2E
-#define CC_TEST1     0x2F
-#define CC_TEST0     0x30
+#define CC_TEST2     0x2C  // 注意：0x30 不是 TEST0，它是 SRES 软复位命令地址。
+#define CC_TEST1     0x2D  // 原代码把 TEST2/1/0 写成 0x2E/0x2F/0x30，导致每次
+#define CC_TEST0     0x2E  // applyOokProfile() 末尾都发一次 SRES，刚写的配置全被清回默认值。
 #define CC_PATABLE   0x3E
 
 #define CC_RSSI      0x34
@@ -83,8 +83,8 @@
 #define CC_SFRX      0x3A
 #define CC_SFTX      0x3B
 
-#define CC_GDO_HW0   0x2E   // 静态低
-#define CC_GDO_HW1   0x2F   // 静态高
+#define CC_GDO_HW0   0x2F   // 静态低（注意：0x2E 是高阻悬空，不是常低！）
+#define CC_GDO_HW1   0x6F   // 静态高 = 0x2F(静态低) + GDO2_INV 位(bit6)
 
 enum CapBand : uint8_t { BAND_315 = 0, BAND_433 = 1, BAND_868 = 2, BAND_915 = 3 };
 constexpr uint8_t BAND_COUNT = 4;
@@ -108,12 +108,21 @@ public:
     void idle();
     void sleep();
 
+    // 诊断/手动：直接落 RF_SW0(G13) 与 RF_SW1(GDO2 静态电平)，不动频率。
+    // setBand() 内部也走这里，保证只有一处开关真值表。
+    void forceRfSw(uint8_t sw0, uint8_t sw1);
+
     int8_t rssi();                     // dBm，未校准时约 -120
     uint8_t marcState();
 
     uint8_t readReg(uint8_t addr);
     void writeReg(uint8_t addr, uint8_t val);
     void strobe(uint8_t cmd);
+
+    // applyOokProfile() 之后回读的自检值：PKTCTRL0 应为 0x32、IOCFG0 应为 0x0D。
+    // 若不是，说明配置没落进芯片（历史上就是因为误写 0x30=SRES 导致全被复位）。
+    uint8_t profilePktCtrl0() const { return _profilePkt; }
+    uint8_t profileIocfg0() const { return _profileIocfg0; }
 
 private:
     void resetChip();
@@ -122,5 +131,7 @@ private:
 
     bool _ok = false;
     uint8_t _version = 0;
+    uint8_t _profilePkt = 0;
+    uint8_t _profileIocfg0 = 0;
     CapBand _band = BAND_433;
 };

@@ -166,21 +166,29 @@ float CapCC1101::bandMHz() const { return bandOf(_band); }
 void CapCC1101::setBand(CapBand b) {
     _band = b;
 
-    // 官方真值表：315=0/0  433=0/1  868|915=1/1
+    // M5Stack 官方 Arduino 示例的真值表（docs.m5stack.com Cap_CC1101）：
+    // 315=0/1  433=1/0  868|915=1/1
+    // RF_SW1 高电平必须写 IOCFG2=0x6F（0x2F 静态低 + INV 位）；
+    // 0x2E 是高阻悬空、0x2F 是静态低。之前把 0/1 真值表和这三个值
+    // 都搞错了：433 档实际输出 RF_SW0=0/RF_SW1=0，天线根本没接进
+    // 前端，前端空载自激，表现为「只有底噪，检查天线」。
     uint8_t sw0 = 0, sw1 = 0;
     switch (b) {
-        case BAND_315: sw0 = 0; sw1 = 0; break;
-        case BAND_433: sw0 = 0; sw1 = 1; break;
+        case BAND_315: sw0 = 0; sw1 = 1; break;
+        case BAND_433: sw0 = 1; sw1 = 0; break;
         case BAND_868:
         case BAND_915: sw0 = 1; sw1 = 1; break;
     }
 
-    digitalWrite(CAP_PIN_RF_SW0, sw0 ? HIGH : LOW);
-
-    // RF_SW1 不在主机引脚上，挂在 CC1101 的 GDO2：只能写 IOCFG2 设成静态电平
-    writeReg(CC_IOCFG2, sw1 ? CC_GDO_HW1 : CC_GDO_HW0);
-
+    // RF_SW0 走主机 G13，RF_SW1 走 CC1101 的 GDO2 静态电平，两者一起落
+    forceRfSw(sw0, sw1);
     setFrequencyMHz(bandOf(b));
+}
+
+void CapCC1101::forceRfSw(uint8_t sw0, uint8_t sw1) {
+    digitalWrite(CAP_PIN_RF_SW0, sw0 ? HIGH : LOW);
+    // GDO2 只有三种有用的静态配置：0x2F=静态低、0x6F=静态高(0x2F+INV)、0x2E=高阻
+    writeReg(CC_IOCFG2, sw1 ? CC_GDO_HW1 : CC_GDO_HW0);
 }
 
 void CapCC1101::setFrequencyMHz(float mhz) {
@@ -192,11 +200,19 @@ void CapCC1101::setFrequencyMHz(float mhz) {
 }
 
 void CapCC1101::applyOokProfile() {
+    // 配置寄存器只在 IDLE 下可靠写入；上一次可能是 RX/TX 状态
+    strobe(CC_SIDLE);
+    delay(1);
+
     for (uint8_t i = 0; i < sizeof(OOK_PROFILE) / sizeof(OOK_PROFILE[0]); i++) {
         writeReg(OOK_PROFILE[i][0], OOK_PROFILE[i][1]);
     }
     const uint8_t pa[2] = {0x00, 0xC0};   // index1 ≈ +10dBm
     writeBurst(CC_PATABLE, pa, 2);
+
+    // 自检：这两个值不对就说明 profile 没落进芯片（例如中途被 SRES 复位）
+    _profilePkt = readReg(CC_PKTCTRL0);
+    _profileIocfg0 = readReg(CC_IOCFG0);
 }
 
 void CapCC1101::enterOokRx() {

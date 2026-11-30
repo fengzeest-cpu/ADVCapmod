@@ -13,3 +13,4 @@ shot/
 *.log
 *.tmp
 dist/
+__pycache__/

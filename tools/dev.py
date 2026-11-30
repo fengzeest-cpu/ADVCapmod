@@ -15,12 +15,64 @@ import time
 import zlib
 
 import serial
+import serial.tools.list_ports
 
-PORT = os.environ.get("CAP_PORT", "COM7")
+PORT = os.environ.get("CAP_PORT", "")
 BAUD = 115200
 
 
+def detect_port():
+    """自动找 CapLab：逐个端口发 stat，能回 fw=/CAP 的那个就是。
+
+    M5Launcher 启动 app 后 USB CDC 会重新枚举，COM 号可能变，
+    写死端口号经常失效，所以默认走探测。
+    """
+    cands = []
+    for p in serial.tools.list_ports.comports():
+        # 跳过主板自带的老式串口 / 蓝牙虚拟口
+        if "ACPI" in (p.hwid or "").upper():
+            continue
+        if "BTHENUM" in (p.hwid or "").upper():
+            continue
+        cands.append(p.device)
+    for dev in cands:
+        try:
+            ser = serial.Serial()
+            ser.port = dev
+            ser.baudrate = BAUD
+            ser.timeout = 0.4
+            try:
+                ser._dtr_state = False
+                ser._rts_state = False
+            except Exception:
+                pass
+            ser.open()
+            try:
+                ser.dtr = False
+                ser.rts = False
+            except Exception:
+                pass
+            time.sleep(0.15)
+            ser.reset_input_buffer()
+            ser.write(b"stat\n")
+            time.sleep(0.5)
+            txt = ser.read_all().decode("utf-8", "replace")
+            ser.close()
+            if "fw=" in txt or "CAP " in txt or "CMDS" in txt:
+                print(f"[port] {dev}", file=sys.stderr)
+                return dev
+        except Exception:
+            continue
+    raise SystemExit(
+        "找不到 CapLab 串口。请确认：1) USB 线是数据线 2) 设备已开机并进入 app "
+        "3) 设备管理器里有 USB 串行设备。也可手动指定：set CAP_PORT=COM5"
+    )
+
+
 def open_port(settle=0.2):
+    global PORT
+    if not PORT:
+        PORT = detect_port()
     ser = serial.Serial()
     ser.port = PORT
     ser.baudrate = BAUD

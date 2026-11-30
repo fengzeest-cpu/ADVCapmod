@@ -157,6 +157,37 @@ void hintPair(const char* left, const char* right) {
     textRight(cfg::W - 6, cfg::HINT_Y + 2, cfg::DIM, right);
 }
 
+// ── 键帽式提示条 ─────────────────────────────────────────
+// 键名用 Font0（等宽 5x7）画在圆角框里，宽度确定、不随中文撑爆；
+// "SP" 画成空格键：宽键帽 + 中间一条横杠。
+static int keycap(int x, int y, const char* key, uint16_t col) {
+    const bool sp = !strcmp(key, "SP");
+    canvas.setFont(&fonts::Font0);
+    const int tw = sp ? 0 : canvas.textWidth(key);
+    const int w  = sp ? 18 : (tw + 6 < 14 ? 14 : tw + 6);
+    canvas.drawRoundRect(x, y, w, 13, 3, col);
+    if (sp) {
+        canvas.fillRect(x + 4, y + 6, w - 8, 2, col);   // 空格键横杠
+    } else {
+        canvas.setTextColor(col);
+        canvas.drawString(key, x + (w - tw) / 2, y + 3);
+    }
+    return w;
+}
+
+void hintKeys(const HintKey* items, int n) {
+    canvas.fillRect(0, cfg::HINT_Y, cfg::W, cfg::HINT_H, cfg::SURFACE);
+    canvas.drawFastHLine(0, cfg::HINT_Y, cfg::W, cfg::LINE);
+    int x = 4;
+    for (int i = 0; i < n && x < cfg::W - 10; i++) {
+        x += keycap(x, cfg::HINT_Y + 2, items[i].key, cfg::MUTED) + 3;
+        canvas.setFont(&fonts::efontCN_12);
+        canvas.setTextColor(cfg::MUTED);
+        canvas.drawString(items[i].action, x, cfg::HINT_Y + 2);
+        x += canvas.textWidth(items[i].action) + 8;
+    }
+}
+
 void toast(const char* msg, uint16_t col) {
     strncpy(s_toast, msg, sizeof(s_toast) - 1);
     s_toast[sizeof(s_toast) - 1] = 0;

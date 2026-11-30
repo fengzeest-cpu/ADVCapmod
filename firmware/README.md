@@ -135,6 +135,16 @@ save / load / key <c|g|h|enter|space|del>    # 模拟按键，脚本能走完整
 lang [zh|en]                                 # 查询 / 切换界面语言，写 NVS
 ```
 
+频段/射频自检（没有信号源也能判断硬件是否正常）：
+
+```bash
+bandcmp [秒]        # 四频段轮转：读回 FREQ 寄存器、RF_SW 状态、marc(是否 RX)、噪声底
+probe <MHz> [ms]    # 单频点驻留测 RSSI（min/max/avg），用来复核扫描图上的峰是真是假
+scanlog [秒] [nr]   # 逐通道打印扫描值；nr = 关掉刷屏，排除 LCD SPI 串扰
+rfdiag [频段]       # RF_SW × AGC 组合扫描，看前端开关是否接对
+kbstat / kbwatch    # 键盘诊断：芯片在线状态 / INT_STAT / 逐条打印按键事件
+```
+
 `emu dump` 会回读 `NFCIP-1 Passive Target Definition` 与 Mode Definition 寄存器，这是**单机条件下**能拿到的最硬证据：
 
 ```
@@ -227,14 +237,15 @@ delay(120);                          // 等 DC-DC 稳定
 
 | RF_SW0 (G13) | RF_SW1 (GDO2) | 频段 |
 |---|---|---|
-| 0 | 0 | 315 |
-| 0 | 1 | 433 |
+| 0 | 1 | 315 |
+| 1 | 0 | 433 |
 | 1 | 1 | 868 / 915 |
+| 0 | 0 | 未定义（天线不进前端，前端会自激） |
 
 RF_SW0 是普通 GPIO。RF_SW1 接的是 CC1101 自己的 GDO2，只能写 IOCFG2 把它设成静态电平：
 
 ```cpp
-writeReg(CC_IOCFG2, sw1 ? 0x2F : 0x2E);   // 0x2E=常低, 0x2F=常高
+writeReg(CC_IOCFG2, sw1 ? 0x6F : 0x2F);   // 0x2F=静态低, 0x6F=静态高(0x2F+INV位)；0x2E 是高阻悬空不能用
 ```
 
 全固件最容易漏的一行。漏了的表现：能初始化、能读版本、就是收不到任何信号。
@@ -397,6 +408,67 @@ FE        Terminator TLV
 
 ---
 
+## MIFARE Classic 读写（v1.8.1）
+
+只做**读侧**：探测 → 字典破 Key A/B → 读全卡 → 存 SD → 写块。卡模拟需要
+Crypto1 应答引擎，当前模拟层只认 Type 2（NTAG/Ultralight），所以做不了 Classic 模拟。
+
+| 命令 | 作用 |
+|---|---|
+| `mfc info` | 选卡并识别类型/UID/ATQA/SAK/扇区数（会真的去读卡） |
+| `mfc stat` | 只看内存里的卡，不碰射频（`load` 存档后用它看信息） |
+| `mfc reset` | 清掉内存里的卡，存档不动 |
+| `mfc dict <blk> [A\|B]` | 只用字典试某一个块，命中打印下标和耗时 |
+| `mfc crack` | 全卡破密钥：先拿 sector 0 快扫，命中后刷全卡，剩下逐个扇区补 |
+| `mfc read` | 用已知 key 读全部块；能从 trailer 里读出 Key B |
+| `mfc keys` | 打印每扇区 A/B 密钥（`--------` 表示没拿到） |
+| `mfc show [from] [to]` | 打印块内容，16 字节 HEX |
+| `mfc write <blk> <32hex>` | 写单块（A 不行就试 B） |
+| `mfc save [name]` | 存 `/caplab/mfc/<name>.mfc` + `.mfd` |
+| `mfc list` / `load <n>` / `del <n>` | 存档管理 |
+| `mfc sdkeys` | 追加读 `/caplab/mfkeys.txt`（每行 12 位 HEX，`#` 注释） |
+| `mfc bench [n]` | 空转 n 次失败认证，测平均耗时 |
+| `mfc fake` / `mfc verify` | **无卡调试**：在内存造一张 1K 卡 / 校验往返数据 |
+
+**字典**：内置 2511 条（来自 Proxmark3 iceman 的 `mfc_default_keys.dic`，去重后全保留），
+前 12 条是高频项，约 15 KB Flash。SD 上还能再挂 512 条。
+
+**存档格式**：`.mfc` 是文本元数据（`N/T/U/Q/S/C/B/Y` + `A=`/`K=` 密钥位图 + `O=` 块读取位图），
+`.mfd` 是纯 1024/4096 字节数据区，和 `mfoc` / `nfc-tools` 的 dump 通用。
+
+### 踩过的坑：Card 不能放在栈上
+
+`mfc::Card` 有 4096 字节数据区 + 256 字节块标记 + 480 字节密钥，一共约 4.9 KB。
+第一版在 `load()` 和 `cmdMfc()` 里直接写 `Card c;`，这些都在 `loopTask` 的 8 KB 栈上，
+再叠加 `names[24][40]`（960 B）和 `char line[640]`，实测 `mfc load 1` 立刻
+`A stack overflow in task loopTask`，`mfc save` 触发 `Stack canary watchpoint triggered`。
+
+修法三条：
+
+1. `probe()` 增加无参重载，探测结果直接写进 `s_card`，调用方只拿引用；
+2. `load()` 里的临时卡改 `static Card tmp`（放 .bss，不占栈），解析完校验通过才 `s_card = tmp`；
+3. `probe()` 失败时**不覆盖** `s_card` —— 否则 `mfc info` 没插卡就把刚 `load` 的存档抹了。
+
+改完 RAM 从 23.2% 到 24.7%（多出来的 4.9 KB 就是那个 static tmp），换来的是
+所有 mfc 命令在无卡状态下反复调用都不再重启。
+
+### 无卡怎么验
+
+没有实体 Classic 卡时，用 `mfc fake` 在内存里造一张标准 1K（16 扇区 / 64 块，
+UID `DE:AD:BE:EF`，Key A/B 全 FF，块 i 的第 j 字节固定为 `0xB0+i+j`），然后：
+
+```
+mfc fake → mfc verify（内存自检）
+        → mfc save mfctest → mfc list（写盘）
+        → mfc reset → mfc load 1 → mfc verify（往返逐块比对）
+        → reboot → mfc list → mfc load 1 → mfc verify（掉电持久化）
+```
+
+`mfc verify` 返回不匹配的块数，`bad=0` 才说明存档格式、密钥位图、块数据全对。
+配套脚本：`tools/mfc_emptytest.py`、`mfc_roundtrip.py`、`mfc_persist.py`。
+
+---
+
 ## 卡库（v1.3.0）
 
 一开始只存"上一次克隆的那张"，用过一次就知道不够：换张卡就得把旧的顶掉。现在改成卡库。
@@ -463,6 +535,24 @@ LIBRARY      TAGS        CC NFC 100%
 | 手机贴上去没反应 | 线圈要对准 Cap 上那块方形区域；iPhone 需亮屏且不在相机里 |
 | 停在 `waiting for reader` 不跳 | 场太弱，贴紧一点；确认 `TAG ON` 亮着 |
 | `E ... esp_core_dump_flash: Incorrect size` | coredump 分区残留旧数据，`esptool erase_region 0x3F0000 0x10000` |
+
+---
+
+## 已修复：CC1101 配置被自己复位（v1.5.1-ookfix）
+
+**现象**：采集永远提示「只有底噪 / 检查天线」，装不装天线都一样；`stat` 里 `raw` 边沿数约 27 万/秒。
+
+**根因**：`CC_TEST0` 被定义成 `0x30`，而 `0x30` 在 CC1101 上是 **SRES 软复位命令**（TEST2/1/0 实际在 `0x2C/0x2D/0x2E`）。`applyOokProfile()` 的最后一条正是写 `CC_TEST0`，于是**每次应用 profile，末尾都给芯片发一次软复位**：刚写入的 27 个寄存器全部回到默认值，只有随后 `setBand()` 补写的 `IOCFG2`/`FREQ` 留下。
+
+结果芯片停在默认 FSK 模式，`IOCFG0=0x3F`（复位默认值，GDO0 输出 `CLK_XOSC/192` = 135.4kHz 时钟），中断收到的是这个时钟的边沿——27 万次/秒，与「无天线自激」的特征值完全一致，所以一直被误判成天线问题。发射同样受影响（TX 也在默认 FSK 下）。
+
+**验证方式**：
+
+```
+rfreg     # 看 PROFILE 行：pkt=32 iocfg0=0D OK 才算配置真的进了芯片
+```
+
+修复后 `PKTCTRL0=0x32`（异步串行）、`IOCFG0=0x0D`（GDO0 = 异步数据）。
 
 ---
 

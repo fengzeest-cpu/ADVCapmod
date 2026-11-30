@@ -31,7 +31,8 @@ namespace capture {
 
 void begin(CapCC1101* drv);
 
-void arm();
+// mhzOverride > 0 时，进入接收后把频率改到这个点（用来监听谐波等非标准频点）
+void arm(float mhzOverride = 0.0f);
 void disarm();
 bool armed();
 uint16_t liveEdges();
@@ -56,8 +57,40 @@ const char* replayHint();
 bool save();
 bool load();
 
+// 边采边解：信号安静 >=1.5ms 时把当前缓冲解一遍，解出帧就返回 true，
+// 主循环据此立刻收工——不用等缓冲区被环境噪声填满。
+bool sniffDecode();
+void compactBuffer();                    // 缓冲满时丢掉最老的一段，继续监听
+
+// 解出帧后收工用：只停中断，不重新 harvest/analyze。
+// 否则这期间又进来的噪声会把刚解出的结果覆盖掉，表现成"明明解出来了却提示没信号"。
+void disarmKeep();
+
+// 只保留真正解出来的那几帧（去掉前后的环境噪声），成功返回 true。
+// 采集/载入解出码时自动调用；老存档载入后也能靠它得到干净的波形。
+bool trim();
+
+// ── SD 卡代码库（/caplab/*.cap，纯文本，可直接用记事本看）──
+bool cardReady();                        // SD 是否挂上
+void cardBegin();                        // 尝试挂载（失败不致命，功能降级）
+void cardRefresh();                      // 重新扫描目录（外部改了文件后调用）
+int  cardCount();
+bool cardName(int idx, char* out, size_t n);   // 取第 idx 个文件名（短名）
+// 显示名：文件里有 NM= 就用它（用户改的），否则用去掉 .cap 的文件名
+bool cardLabel(int idx, char* out, size_t n);
+bool cardCode(int idx, char* out, size_t n);   // 该存档解出的码值
+uint8_t cardBand(int idx);
+bool cardRename(int idx, const char* label);   // 改名只改文件里的 NM= 行，不动文件名
+bool cardSave();                         // 保存当前采集，返回是否成功
+bool cardLoad(int idx);
+bool cardDelete(int idx);
+
 void selfTest();   // 合成一帧 EV1527 波形过一遍解码器，结果打到串口
 void demoFill();   // 把合成波形留在缓冲区里，用于检查有数据时的界面
 void loopbackTest();  // 硬件自环：RMT 发波形 -> GDO0 -> 中断采回 -> 解码
+
+// 诊断用：只挂中断采样 ms 毫秒，不动射频状态（调用前自己把芯片调到想测的状态）。
+// 返回全部边沿数、合格段数(>=90us)以及合格段的最短/最长时长。
+void diagSample(uint32_t ms, uint32_t* raw, uint16_t* valid, uint16_t* minD, uint16_t* maxD);
 
 }  // namespace capture

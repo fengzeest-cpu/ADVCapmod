@@ -37,6 +37,11 @@ void statusBar(const char* mode, const char* mid, bool ccOk, bool nfcOk, int bat
 void hint(const char* s);
 void hintPair(const char* left, const char* right);
 
+// 键帽式提示条：key 画成小圆角键帽（"SP" 画成空格键图案），action 是中文说明。
+// 比 hintPair 省一半宽度，NFC 这类 4 个动作的页面不再重叠。
+struct HintKey { const char* key; const char* action; };
+void hintKeys(const HintKey* items, int n);
+
 void toast(const char* msg, uint16_t col);
 void drawToast(uint32_t now);
 
