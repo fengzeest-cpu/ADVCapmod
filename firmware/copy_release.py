@@ -8,6 +8,7 @@ Import("env")
 import os
 import re
 import shutil
+import struct
 import subprocess
 import tempfile
 
@@ -48,7 +49,9 @@ def copy_to_release(source, target, env):
     shutil.copy2(app_bin, dst_app)
     print("[copy_release] %s -> %s" % (app_bin, dst_app))
 
-    # 2) full 版：四段合并（bootloader 0x1000 / 分区表 0x8000 / otadata 全FF 占位 0xE000 / app 0x10000）
+    # 2) full 版：四段合并（bootloader 0x0 / 分区表 0x8000 / otadata 0xE000 / app 0x10000）
+    # 注意：Cardputer ADV 的 ROM 从 0x0 加载 bootloader（不是标准 ESP32-S3 的 0x1000）。
+    # 烧 0x1000 会 invalid header 不开机——已实测，参考同板可跑的 CardRadioPlayer 布局。
     boot = os.path.join(bld_dir, "bootloader.bin")
     part = os.path.join(bld_dir, "partitions.bin")
     if not (os.path.isfile(boot) and os.path.isfile(part)):
@@ -59,16 +62,17 @@ def copy_to_release(source, target, env):
         print("[copy_release] WARN: 找不到 tool-esptoolpy/esptool.py，跳过 full.bin")
         return
 
-    # otadata 占位：8KB 全 0xFF（烧下去就是"不指定任何 OTA 槽"，由 M5Launcher 引导）
+    # otadata：seq=1 指向 ota_0（app0 @ 0x10000），其余 0xFF。
+    # 同板可跑的 CardRadioPlayer 就是这么写的；全 FF 会让 ROM 反复 invalid header。
     tmpdir = tempfile.mkdtemp(prefix="caplab-otadata-")
     otadata = os.path.join(tmpdir, "otadata_ff.bin")
     with open(otadata, "wb") as f:
-        f.write(b"\xFF" * 8192)
+        f.write(struct.pack("<I", 1) + b"\xFF" * 8188)
 
     dst_full = os.path.join(rel_dir, "%s-%s-full.bin" % (APP_PREFIX, ver))
     cmd = [env.subst("$PYTHONEXE"), esptool,
            "--chip", "esp32s3", "merge_bin", "-o", dst_full,
-           "0x1000", boot,
+           "0x0", boot,
            "0x8000", part,
            "0xE000", otadata,
            "0x10000", app_bin]
